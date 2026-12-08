@@ -222,6 +222,7 @@ describe('release artifact workflow contracts', () => {
     const browserJob = jobBlock(workflow('ci.yml'), 'browser-fixtures');
 
     expect(browserJob).toContain(`image: mcr.microsoft.com/playwright:v${devDependencies['@playwright/test']}-noble@sha256:`);
+    expect(browserJob).toContain('options: --user pwuser');
     expect(browserJob).toContain('node scripts/run-fixtures.cjs browser');
     expect(browserJob).not.toContain('--with-deps');
   });
