@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [3.2.0](https://github.com/NaturalDevCR/atemporal/compare/v3.1.0...v3.2.0) (2026-12-08)
+
+
+### Features
+
+* publish release metrics and reservation demo ([#112](https://github.com/NaturalDevCR/atemporal/issues/112)) ([65aeeb6](https://github.com/NaturalDevCR/atemporal/commit/65aeeb6e636f3d5e45727f2356cc27be863a9186))
+
 ## [3.1.0](https://github.com/NaturalDevCR/atemporal/compare/v3.0.0...v3.1.0) (2026-11-23)
 
 ### Features
