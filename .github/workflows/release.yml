@@ -120,6 +120,7 @@ jobs:
         run: |
           node scripts/measure-release-artifact.cjs
           pnpm run size:core
+          node scripts/release-browser-size.cjs measure > reports/atemporal-browser-size.json
       - name: Verify Temporal loading, entry families, and declarations
         id: temporal
         if: always() && steps.build.outcome == 'success'
@@ -232,7 +233,7 @@ jobs:
           npm publish "$(node -p "require('./artifacts/package-artifact.json').path")" --access public --tag latest
 
   attach-sbom:
-    name: Finalize GitHub Release and attach SBOM
+    name: Finalize GitHub Release and attach evidence
     needs: [plan-release, publish-npm]
     if: github.ref == 'refs/heads/main' && needs.plan-release.outputs.version != '' && needs.publish-npm.result == 'success'
     runs-on: ubuntu-latest
@@ -252,14 +253,31 @@ jobs:
           cache: pnpm
       - run: corepack enable
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Download release validation evidence
+        uses: actions/download-artifact@v8
+        with:
+          name: release-validation-evidence
+          path: release-evidence
       - run: mkdir -p sbom && pnpm sbom --sbom-format=spdx --lockfile-only --out sbom/atemporal.spdx.json
       - run: pnpm sbom --sbom-format=cyclonedx --lockfile-only --out sbom/atemporal.cdx.json
-      - name: Extract the validated version's changelog
+      - name: Write release notes with browser bundle measurements
         id: notes
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ needs.plan-release.outputs.version }}
         run: |
+          set -o pipefail
           notes="$RUNNER_TEMP/release-notes.md"
+          previous_dir="$RUNNER_TEMP/previous-release"
+          mkdir -p "$previous_dir"
+          if previous_tag="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName' |
+            node scripts/release-browser-size.cjs previous "$RELEASE_VERSION")" && [ -n "$previous_tag" ]; then
+            if ! gh release download "$previous_tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern atemporal-browser-size.json --dir "$previous_dir" --clobber; then
+              echo "No browser size attachment found for $previous_tag"
+            fi
+          fi
+
           awk -v version="$RELEASE_VERSION" '
             /^## / {
               if (section) exit
@@ -268,17 +286,27 @@ jobs:
             section
           ' CHANGELOG.md > "$notes"
           if [ -s "$notes" ]; then
-            printf 'path=%s\n' "$notes" >> "$GITHUB_OUTPUT"
+            printf 'has_changelog=true\n' >> "$GITHUB_OUTPUT"
+            printf '\n' >> "$notes"
           fi
+          node scripts/release-browser-size.cjs markdown release-evidence/reports/atemporal-browser-size.json \
+            "$previous_dir/atemporal-browser-size.json" "$previous_tag" >> "$notes"
+          printf '\n[Release validation run](%s/%s/actions/runs/%s)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$notes"
+          printf 'path=%s\n' "$notes" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.plan-release.outputs.version }}
           target_commitish: ${{ github.sha }}
           body_path: ${{ steps.notes.outputs.path }}
-          generate_release_notes: ${{ steps.notes.outputs.path == '' }}
+          generate_release_notes: ${{ steps.notes.outputs.has_changelog != 'true' }}
           files: |
             sbom/atemporal.spdx.json
             sbom/atemporal.cdx.json
+            release-evidence/reports/atemporal-browser-size.json
+            release-evidence/reports/size-report.md
+            release-evidence/reports/size-report.json
+            release-evidence/bench-out.json
           fail_on_unmatched_files: true
       - name: Mark the merged release PR as tagged
         env:

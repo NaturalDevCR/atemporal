@@ -9,9 +9,10 @@ const zlib = require('node:zlib');
 const projectRoot = path.resolve(__dirname, '..');
 const canonicalFixture = path.join(projectRoot, 'integration', 'canonical-bundle');
 const reportsDirectory = path.join(projectRoot, 'reports');
+const gzipOptions = { level: zlib.constants.Z_DEFAULT_COMPRESSION, mtime: 0 };
 
 function gzipSize(buffer) {
-  return zlib.gzipSync(buffer, { mtime: 0 }).length;
+  return zlib.gzipSync(buffer, gzipOptions).length;
 }
 
 function readJson(file) {
@@ -300,5 +301,6 @@ module.exports = {
   buildSizeReport,
   buildCanonicalBundles,
   gzipSize,
+  gzipOptions,
   measureReleaseArtifact,
 };

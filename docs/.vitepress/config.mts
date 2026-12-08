@@ -4,6 +4,9 @@ export default defineConfig({
   title: "Atemporal",
   description: "A modern and ergonomic date-time library, powered by the Temporal API.",
   base: '/atemporal/',
+  vite: {
+    build: { target: 'es2022' } // Match the demo's default Atemporal ESM entry.
+  },
   themeConfig: {
     nav: [
       { text: 'Home', link: '/' },

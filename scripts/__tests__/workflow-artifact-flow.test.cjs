@@ -186,6 +186,20 @@ describe('release artifact workflow contracts', () => {
     expect(attachSbom).toContain('target_commitish: ${{ github.sha }}');
   });
 
+  test('publishes browser measurements and benchmark evidence from the validation run', () => {
+    const release = workflow('release.yml');
+    const validation = jobBlock(release, 'release-validation');
+    const attach = jobBlock(release, 'attach-sbom');
+
+    expect(validation).toContain('node scripts/release-browser-size.cjs measure > reports/atemporal-browser-size.json');
+    expect(attach).toContain('name: release-validation-evidence');
+    expect(attach).toContain('node scripts/release-browser-size.cjs markdown release-evidence/reports/atemporal-browser-size.json');
+    const uploadFiles = attach.slice(attach.indexOf('          files: |'));
+    expect(uploadFiles).toContain('release-evidence/reports/atemporal-browser-size.json');
+    expect(uploadFiles).toContain('release-evidence/reports/size-report.json');
+    expect(uploadFiles).toContain('release-evidence/bench-out.json');
+  });
+
   test('package metadata emits an npm-valid local artifact path', () => {
     const producer = script('create-package-artifact.cjs');
 

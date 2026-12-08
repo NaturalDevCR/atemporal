@@ -26,6 +26,10 @@ trusted publishing, never through a stored npm token.
 
 Compatibility guaranteed: every pull request continuously tests installation, native imports, TypeScript resolution, core operations, formatting, and official plugin loading from the packed npm artifact.
 
+Chromium, Firefox, and WebKit run browser contracts against that same artifact.
+After building and packing locally, run `pnpm run fixtures:browser` to check
+Temporal loading, ambiguous local times, locale formatting, and plugin loading.
+
 Compatibility additionally validated: scheduled and release fixtures verify production Vite, Webpack, and Next.js SSR builds.
 
 Pull requests enforce coverage thresholds of 95% statements, 95% lines, 90%

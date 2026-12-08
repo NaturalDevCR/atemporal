@@ -34,6 +34,12 @@ features:
     details: First-class support for Firebase/Firestore timestamps in both standard and underscore formats. Parse them directly.
 ---
 
+<script setup>
+import ReservationDemo from './.vitepress/components/ReservationDemo.vue'
+</script>
+
+<ReservationDemo />
+
 ## Available Plugins
 
 | Plugin | Description |

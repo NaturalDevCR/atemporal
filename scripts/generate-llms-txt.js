@@ -54,7 +54,7 @@ const SECTIONS = [
   { file: 'guide/choosing-an-api.md', title: 'Choosing the public API' },
   { file: 'guide/performance.md', title: 'Performance & caching' },
   { file: 'guide/temporal-detection.md', title: 'Temporal native vs polyfill detection' },
-  { file: 'guide/playground.md', title: 'Playground (in-browser REPL)' },
+  { file: 'guide/playground.md', title: 'Playground (reservation demo)' },
 
   // ---- API REFERENCE --------------------------------------------
   { file: 'api/index.md', title: 'API reference — overview' },

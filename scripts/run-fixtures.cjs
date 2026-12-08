@@ -103,8 +103,8 @@ function fixtureTypeScriptVersion() {
   return version;
 }
 
-function runFixtures(group) {
-  if (!['contract', 'extended'].includes(group)) {
+function runFixtures(group, { withBrowserDeps = false } = {}) {
+  if (!['browser', 'contract', 'extended'].includes(group)) {
     throw new Error(`Unsupported fixture group: ${group}`);
   }
 
@@ -154,8 +154,15 @@ function runFixtures(group) {
       `${JSON.stringify({ group, name, polyfillVersion }, null, 2)}\n`,
     );
 
-    run(npmCommand, ['run', 'typecheck'], fixture, fixtureEnvironment);
+    if (group !== 'browser') {
+      run(npmCommand, ['run', 'typecheck'], fixture, fixtureEnvironment);
+    }
     run(npmCommand, ['run', 'build'], fixture, fixtureEnvironment);
+    if (group === 'browser') {
+      const installArgs = ['run', 'install:browsers'];
+      if (withBrowserDeps) installArgs.push('--', '--with-deps');
+      run(npmCommand, installArgs, fixture);
+    }
     if (group === 'extended' && name === 'nextjs') {
       collectNextBuildMetadata(fixture, diagnosticsDirectory);
     }
@@ -165,7 +172,7 @@ function runFixtures(group) {
 
 if (require.main === module) {
   try {
-    runFixtures(process.argv[2]);
+    runFixtures(process.argv[2], { withBrowserDeps: process.argv.includes('--with-deps') });
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

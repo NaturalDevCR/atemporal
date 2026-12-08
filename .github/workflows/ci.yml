@@ -179,6 +179,34 @@ jobs:
         if: always()
         run: test "${{ steps.contracts.outcome }}" = success
 
+  browser-fixtures:
+    name: Packed artifact browser contracts
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION_DEFAULT }}
+      - name: Download the packed validation artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: package-artifact
+          path: artifacts
+      - name: Run Chromium, Firefox, and WebKit contracts
+        run: node scripts/run-fixtures.cjs browser --with-deps
+      - name: Upload browser contract evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-fixtures
+          path: |
+            reports/fixtures/browser-playwright.json
+            tmp/integration-fixtures/browser/playwright/test-results/
+          if-no-files-found: warn
+          retention-days: 7
+
   coverage:
     name: Coverage trend (Codecov)
     needs: test
@@ -277,7 +305,7 @@ jobs:
 
   ci-success:
     name: CI success
-    needs: [build, test, contract-fixtures, coverage, gitleaks, audit, license-check, doc-links]
+    needs: [build, test, contract-fixtures, browser-fixtures, coverage, gitleaks, audit, license-check, doc-links]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -286,6 +314,7 @@ jobs:
           test "${{ needs.build.result }}" = success
           test "${{ needs.test.result }}" = success
           test "${{ needs.contract-fixtures.result }}" = success
+          test "${{ needs.browser-fixtures.result }}" = success
           coverage_result="${{ needs.coverage.result }}"
           test "$coverage_result" = success || test "$coverage_result" = skipped
           test "${{ needs.gitleaks.result }}" = success
