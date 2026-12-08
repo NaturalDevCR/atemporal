@@ -15,6 +15,9 @@ Chromium, Firefox, and WebKit. Playwright downloads its pinned browsers if
 needed. On Linux, use `pnpm run fixtures:browser --with-deps` to install the
 required system libraries as well.
 
+CI uses the official Playwright image pinned to the fixture version. The
+image already contains the browsers and system libraries.
+
 Each browser runs with Temporal hidden to exercise the default fallback, then
 with its runtime untouched to check the default and native entry points.
 Playwright saves the per-browser results in `test-results/summary.json` and

@@ -217,6 +217,15 @@ describe('release artifact workflow contracts', () => {
     expect(ci).not.toContain('perf-gate:');
   });
 
+  test('browser CI uses the official runtime matching the locked Playwright version', () => {
+    const { devDependencies } = JSON.parse(fixture('browser', 'playwright', 'package.json'));
+    const browserJob = jobBlock(workflow('ci.yml'), 'browser-fixtures');
+
+    expect(browserJob).toContain(`image: mcr.microsoft.com/playwright:v${devDependencies['@playwright/test']}-noble@sha256:`);
+    expect(browserJob).toContain('node scripts/run-fixtures.cjs browser');
+    expect(browserJob).not.toContain('--with-deps');
+  });
+
   test('PR build evidence retains canonical metafiles even after a later failure', () => {
     const build = jobBlock(workflow('ci.yml'), 'build');
 
