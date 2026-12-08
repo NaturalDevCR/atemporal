@@ -33,6 +33,20 @@ Diagnostics are intentionally observational: no cache or parsing engine is publi
 
 For release-size and benchmark policy, see the repository's generated reports. Application bundles depend on the bundler, your imports, and whether the Temporal polyfill is included; treat those as separate measurements from the distributed core size.
 
+## Public release measurements
+
+The browser bundle summary on GitHub Releases reports the initial gzip download
+for the default and native entries, the additional download when the default
+entry loads its fallback, and the total for the remaining lazy chunks. It also
+reports the initial size change when importing
+`relativeTime`, `businessDays`, or `timeSlots` individually.
+[GitHub releases](https://github.com/NaturalDevCR/atemporal/releases)
+
+The `atemporal-browser-size.json` attachment records the fixture, bundler and
+compression settings. The summary compares with the preceding stable release
+when these settings and the measurement schema match. The release also
+attaches the canonical size report and the hosted Node benchmark results.
+
 ## Measuring the v3 core
 
 Maintainers can run `pnpm run size:core` for a pinned-esbuild source attribution

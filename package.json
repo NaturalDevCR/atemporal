@@ -286,6 +286,7 @@
     "build": "node scripts/build.cjs",
     "pack:artifact": "node scripts/create-package-artifact.cjs",
     "fixtures:contract": "node scripts/run-fixtures.cjs contract",
+    "fixtures:browser": "node scripts/run-fixtures.cjs browser",
     "fixtures:extended": "node scripts/run-fixtures.cjs extended",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
     "test:performance": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --testPathPatterns=performance --coverage=false",
@@ -300,8 +301,8 @@
     "licenses:check": "node scripts/check-licenses.js",
     "links:check": "lychee --config .lychee.toml --no-progress --exclude-loopback 'docs/**/*.md' 'README.md' 'CHANGELOG.md' 'SECURITY.md' 'CONTRIBUTING.md'",
     "supply-chain": "pnpm run licenses:check && pnpm audit --audit-level=high",
-    "docs:dev": "node scripts/generate-llms-txt.js && vitepress dev docs",
-    "docs:build": "node scripts/generate-llms-txt.js && vitepress build docs",
+    "docs:dev": "pnpm run build && node scripts/generate-llms-txt.js && vitepress dev docs",
+    "docs:build": "pnpm run build && node scripts/generate-llms-txt.js && vitepress build docs",
     "check:native": "node scripts/check-native-entry.cjs",
     "check:loading": "node scripts/check-temporal-loading.cjs",
     "size:core": "node scripts/measure-core-source.cjs --check"

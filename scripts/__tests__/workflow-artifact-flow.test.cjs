@@ -186,6 +186,20 @@ describe('release artifact workflow contracts', () => {
     expect(attachSbom).toContain('target_commitish: ${{ github.sha }}');
   });
 
+  test('publishes browser measurements and benchmark evidence from the validation run', () => {
+    const release = workflow('release.yml');
+    const validation = jobBlock(release, 'release-validation');
+    const attach = jobBlock(release, 'attach-sbom');
+
+    expect(validation).toContain('node scripts/release-browser-size.cjs measure > reports/atemporal-browser-size.json');
+    expect(attach).toContain('name: release-validation-evidence');
+    expect(attach).toContain('node scripts/release-browser-size.cjs markdown release-evidence/reports/atemporal-browser-size.json');
+    const uploadFiles = attach.slice(attach.indexOf('          files: |'));
+    expect(uploadFiles).toContain('release-evidence/reports/atemporal-browser-size.json');
+    expect(uploadFiles).toContain('release-evidence/reports/size-report.json');
+    expect(uploadFiles).toContain('release-evidence/bench-out.json');
+  });
+
   test('package metadata emits an npm-valid local artifact path', () => {
     const producer = script('create-package-artifact.cjs');
 
@@ -201,6 +215,16 @@ describe('release artifact workflow contracts', () => {
     expect(ci).not.toContain('npm install --prefix "${fixture}"');
     expect(ci).not.toContain('bench:gate');
     expect(ci).not.toContain('perf-gate:');
+  });
+
+  test('browser CI uses the official runtime matching the locked Playwright version', () => {
+    const { devDependencies } = JSON.parse(fixture('browser', 'playwright', 'package.json'));
+    const browserJob = jobBlock(workflow('ci.yml'), 'browser-fixtures');
+
+    expect(browserJob).toContain(`image: mcr.microsoft.com/playwright:v${devDependencies['@playwright/test']}-noble@sha256:`);
+    expect(browserJob).toContain('options: --user pwuser');
+    expect(browserJob).toContain('node scripts/run-fixtures.cjs browser');
+    expect(browserJob).not.toContain('--with-deps');
   });
 
   test('PR build evidence retains canonical metafiles even after a later failure', () => {

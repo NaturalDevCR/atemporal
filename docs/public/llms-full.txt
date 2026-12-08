@@ -164,6 +164,12 @@ features:
     details: First-class support for Firebase/Firestore timestamps in both standard and underscore formats. Parse them directly.
 ---
 
+<script setup>
+import ReservationDemo from './.vitepress/components/ReservationDemo.vue'
+</script>
+
+<ReservationDemo />
+
 ## Available Plugins
 
 | Plugin | Description |
@@ -699,6 +705,20 @@ Diagnostics are intentionally observational: no cache or parsing engine is publi
 
 For release-size and benchmark policy, see the repository's generated reports. Application bundles depend on the bundler, your imports, and whether the Temporal polyfill is included; treat those as separate measurements from the distributed core size.
 
+## Public release measurements
+
+The browser bundle summary on GitHub Releases reports the initial gzip download
+for the default and native entries, the additional download when the default
+entry loads its fallback, and the total for the remaining lazy chunks. It also
+reports the initial size change when importing
+`relativeTime`, `businessDays`, or `timeSlots` individually.
+[GitHub releases](https://github.com/NaturalDevCR/atemporal/releases)
+
+The `atemporal-browser-size.json` attachment records the fixture, bundler and
+compression settings. The summary compares with the preceding stable release
+when these settings and the measurement schema match. The release also
+attaches the canonical size report and the hosted Node benchmark results.
+
 ## Measuring the v3 core
 
 Maintainers can run `pnpm run size:core` for a pinned-esbuild source attribution
@@ -861,83 +881,70 @@ See the full [Temporal Detection deep dive](./temporal-detection) for informatio
 
 
 
---- FILE: guide/playground.md (Playground (in-browser REPL)) ---
+--- FILE: guide/playground.md (Playground (reservation demo)) ---
 
 
 # Playground
 
-The fastest way to try atemporal is the **interactive playground**.
-Run it locally or open it in the browser.
+[Try the reservation demo](/#reservation-availability) to find free appointments
+at a New York office. Change the appointment duration to see which slots fit
+around existing bookings. Change the display time zone to see the same slots
+in local time. The holiday stays tied to the office calendar.
 
-## Local playground
+## Run the example locally
 
-```bash
-git clone https://github.com/NaturalDevCR/atemporal.git
-cd atemporal
-npm install
-npm run dev
+With Node.js 22 or newer, install `atemporal` in your project and save the
+following as `reservations.mjs`.
+
+```sh
+pnpm add atemporal
 ```
-
-This starts a tsup watch process and prints the path to a Node-based REPL
-where you can paste any snippet from the docs and see the output.
-
-## Online playground (one-click)
-
-StackBlitz opens a pre-configured workspace with `atemporal` and the
-Temporal polyfill already installed:
-
-> **[Open in StackBlitz →](https://stackblitz.com/edit/atemporal-playground)**
-> (link to be activated after the StackBlitz template is published)
-
-The same workspace is mirrored on CodeSandbox:
-
-> **[Open in CodeSandbox →](https://codesandbox.io/s/atemporal-playground)**
-> (link to be activated after the CodeSandbox sandbox is published)
-
-## Embed in your own docs
-
-If you maintain a project that uses atemporal and want to embed a
-live editor in your own site, use the
-[`@atemporal/embed`](https://github.com/NaturalDevCR/atemporal-embed)
-component (a thin wrapper around StackBlitz's SDK):
-
-```html
-<script type="module" src="https://unpkg.com/@atemporal/embed"></script>
-<atemporal-playground
-  code="atemporal('2024-01-15').format('YYYY-MM-DD')"
-  preset="node"
-></atemporal-playground>
-```
-
-## Try it now (no install)
-
-Paste this snippet into a browser DevTools console on any page that
-already loads atemporal:
 
 ```js
-const { default: atemporal } = await import('https://esm.sh/atemporal');
-console.log(atemporal('2024-01-15').format('YYYY-MM-DD'));
-// → '2024-01-15'
+import atemporal from 'atemporal'
+import businessDays from 'atemporal/plugins/businessDays'
+import timeSlots from 'atemporal/plugins/timeSlots'
 
-console.log(atemporal.validate('2024-01-15'));
-// → { ok: true, iso: '2024-01-15T00:00:00.000Z', confidence: 1 }
+atemporal.extend(businessDays)
+atemporal.extend(timeSlots)
+atemporal.setBusinessDaysConfig({ holidays: ['2026-12-25'] })
 
-console.log(atemporal.try('not a date'));
-// → null
+const officeZone = 'America/New_York'
+const displayZone = 'UTC'
+const minutes = 60
+
+for (const date of ['2026-12-24', '2026-12-25']) {
+  const at = time => atemporal.parse(`${date}T${time}`, { timeZone: officeZone })
+  const start = at('09:00')
+
+  if (!start.isBusinessDay()) {
+    console.log(date, 'Closed')
+    continue
+  }
+
+  const slots = atemporal.findAvailableSlots({
+    range: { start, end: at('13:00') },
+    duration: { minutes },
+    interval: { minutes: 30 },
+    busySlots: [
+      { start: at('10:00'), end: at('11:00') },
+      { start: at('12:00'), end: at('12:30') },
+    ],
+  })
+
+  for (const slot of slots) {
+    const localStart = slot.timeZone(displayZone)
+    const localEnd = slot.add(minutes, 'minutes').timeZone(displayZone)
+    console.log(date, `${localStart.format('HH:mm')}–${localEnd.format('HH:mm')}`)
+  }
+}
 ```
 
-## Contributing playground examples
+Run `node reservations.mjs`. This prints `14:00–15:00` and `16:00–17:00` on
+December 24 in UTC, and `Closed` on December 25.
 
-We accept PRs that add new playground templates. Useful patterns:
-
-- A "first ten minutes" tour for new users.
-- A "DST gotchas" snippet for timezone bugs.
-- A "migrate from Day.js" snippet that loads both libraries side-by-side.
-- A "Zod + atemporal" form validation example.
-
-Templates live in `playground/` at the repo root. Add a new
-`<name>.ts` file and a small README. CI will run it and snapshot the
-output for the docs.
+See [strict parsing](../api/parsing), [businessDays](../plugins/business-days),
+and [timeSlots](../plugins/time-slots) for the APIs used in the demo.
 
 
 

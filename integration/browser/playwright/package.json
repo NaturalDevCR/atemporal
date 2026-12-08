@@ -1,0 +1,18 @@
+{
+  "name": "atemporal-browser-contract",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "install:browsers": "playwright install chromium firefox webkit",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "vite": "8.1.6"
+  },
+  "overrides": {
+    "postcss": "8.5.29",
+    "source-map-js": "1.2.2"
+  }
+}
