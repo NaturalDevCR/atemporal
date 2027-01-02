@@ -25,3 +25,17 @@ if (false) {
   // @ts-expect-error A plain date cannot be used as an instant.
   nativeFactory.instant({ year: 2026, month: 7, day: 15 });
 }
+
+import businessDays from 'atemporal/plugins/businessDays';
+import timeSlots from 'atemporal/plugins/timeSlots';
+
+atemporal.extend(businessDays);
+atemporal.extend(timeSlots);
+const [first] = atemporal.findAvailableSlots({
+  range: { start: '2026-07-13T09:00Z', end: '2026-07-13T12:00Z' },
+  duration: { minutes: 30 },
+  busySlots: [],
+  limit: 1,
+});
+const previous: string = first.previousBusinessDay().toISOString();
+if (previous !== '2026-07-10T09:00:00.000Z') throw new Error(previous);

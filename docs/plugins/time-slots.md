@@ -32,6 +32,7 @@ interface AvailabilityOptions {
   range: DateRange;                // { start, end } — the search window
   duration: Temporal.DurationLike; // Duration of each slot
   interval?: Temporal.DurationLike; // Gap between slot start times (default: same as duration)
+  limit?: number;                 // Maximum number of free starts to return
   busySlots: Array<DateRange>;     // Array of { start, end } — occupied periods
 }
 ```
@@ -40,14 +41,30 @@ interface AvailabilityOptions {
 
 Returns `TemporalWrapper[]`. Add the requested duration to a start value to get the end of that slot. A zero or negative duration or interval throws a `RangeError`.
 
+### Getting the first available appointment
+
+Pass a positive safe integer as `limit` to stop as soon as that many free starts
+are found. An invalid limit throws a `RangeError`. Omit it to return all starts.
+
+```ts
+const [first] = atemporal.findAvailableSlots({
+  range: { start: "2026-01-05T09:00Z", end: "2026-01-05T17:00Z" },
+  duration: { minutes: 30 },
+  interval: { minutes: 15 },
+  busySlots: [{ start: "2026-01-05T09:00Z", end: "2026-01-05T10:07Z" }],
+  limit: 1,
+});
+first?.toISOString(); // "2026-01-05T10:15:00.000Z"
+```
+
 ## How It Works
 
-The algorithm operates in two phases:
-
-1. **Merge overlapping busy slots**: Overlapping or touching busy periods are merged into a single blocked span to simplify checking.
-2. **Scan for free slots**: Starting from the beginning of the range, the algorithm advances in steps of `interval` and checks each potential slot against the merged busy periods. A slot is free when its end does not extend into the next busy period.
-
-Touching boundaries are considered non-overlapping — a slot that ends exactly when a busy period starts is valid.
+Starts follow the interval from the beginning of the window. An appointment
+can end exactly when a busy period begins or start exactly when it ends.
+The search sorts busy periods once and skips expired entries as it advances.
+For fixed intervals it can jump over a reservation while staying on the
+original schedule. Calendar intervals advance one step at a time to account
+for changes in local time.
 
 ## Examples
 
@@ -67,7 +84,7 @@ const slots = atemporal.findAvailableSlots({
 // 10:30-11:00 ✓
 ```
 
-### Multiple overlapping busy slots (auto-merged)
+### Multiple overlapping busy slots
 
 ```ts
 const slots = atemporal.findAvailableSlots({
@@ -79,7 +96,7 @@ const slots = atemporal.findAvailableSlots({
   ],
 });
 
-// Overlapping busy slots are merged into 09:30-10:15
+// Overlapping busy slots block 09:30-10:15
 // Result: 09:00-09:30, 10:30-11:00, 11:00-11:30, 11:30-12:00
 ```
 
