@@ -51,6 +51,16 @@ const clone = atemporal(original);
 atemporal("2025-01-01T12:00:00", "America/New_York");
 ```
 
+The callable factory accepts minute precision, fractions of a second up to
+nine digits, and bracketed time zones. For example,
+`atemporal("2026-11-01T01:30-05:00[America/New_York]")` selects the second
+occurrence of 01:30. An explicit target zone converts that instant.
+Impossible dates such as `2026-04-31` return an invalid wrapper.
+
+The strings `today`, `tomorrow`, and `yesterday` resolve to the start of the
+local day in the requested zone. Time-only strings such as `09:30` use the
+current date in that zone, including after midnight.
+
 ## `atemporal.from()`
 
 `atemporal.from(input, timeZone?)` is an alias for `atemporal(input, timeZone?)`. Both work identically:

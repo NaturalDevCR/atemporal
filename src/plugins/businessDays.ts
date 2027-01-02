@@ -25,7 +25,7 @@ export interface BusinessDaysOptions {
 }
 
 // Internal state to store configuration
-let globalHolidays: string[] = [];
+let globalHolidays = new Set<string>();
 let globalWeekendDays: number[] = [6, 7]; // Default to Sat/Sun
 
 /**
@@ -41,7 +41,7 @@ function toISODateString(
     const parts = input.split("T")[0];
     return parts;
   }
-  return input.toString().split("T")[0];
+  return input.toString({ calendarName: "never" }).split("T")[0];
 }
 
 /**
@@ -54,7 +54,7 @@ function setBusinessDaysConfig(options: BusinessDaysOptions) {
     throw new RangeError("weekendDays must use ISO weekdays and leave at least one business day");
   }
 
-  globalHolidays = options.holidays?.map(toISODateString) ?? globalHolidays;
+  if (options.holidays) globalHolidays = new Set(options.holidays.map(toISODateString));
   globalWeekendDays = weekendDays;
 }
 
@@ -69,7 +69,7 @@ function isWeekend(dayOfWeek: number): boolean {
  * Checks if a specific date string is a holiday.
  */
 function isHoliday(dateString: string): boolean {
-  return globalHolidays.includes(dateString);
+  return globalHolidays.has(dateString);
 }
 
 const businessDaysPlugin: Plugin = (Atemporal, atemporal: AtemporalFactory) => {
@@ -129,18 +129,20 @@ const businessDaysPlugin: Plugin = (Atemporal, atemporal: AtemporalFactory) => {
     }
     if (days === 0) return this.clone();
 
-    let count = 0;
-    let current = this.clone();
-    const sign = days > 0 ? 1 : -1;
-    const absDays = Math.abs(days);
+    // Walk local dates independently of the clock. A skipped day can resolve
+    // back to the starting instant when subtracting a zoned day (Apia, 2011).
+    const time = this.raw.toPlainTime();
+    const step = { days: Math.sign(days) };
+    let date = this.raw.toPlainDate();
+    let remaining = Math.abs(days);
 
-    while (count < absDays) {
-      current = current.add(sign, "day");
-      if (current.isBusinessDay()) {
-        count++;
-      }
+    while (true) {
+      date = date.add(step);
+      if (isWeekend(date.dayOfWeek) || isHoliday(toISODateString(date))) continue;
+      const candidate = date.toZonedDateTime({ timeZone: this.timeZoneId, plainTime: time });
+      if (!candidate.toPlainDate().equals(date)) continue;
+      if (--remaining === 0) return atemporal(candidate);
     }
-    return current;
   };
 
   /**
@@ -162,6 +164,10 @@ const businessDaysPlugin: Plugin = (Atemporal, atemporal: AtemporalFactory) => {
   ): TemporalWrapper {
     return this.addBusinessDays(1);
   };
+
+  Atemporal.prototype.previousBusinessDay = function (this: TemporalWrapper): TemporalWrapper {
+    return this.addBusinessDays(-1);
+  };
 };
 
 // --- Module Augmentation ---
@@ -180,6 +186,8 @@ declare module "../TemporalWrapper" {
     addBusinessDays(days: number): TemporalWrapper;
     subtractBusinessDays(days: number): TemporalWrapper;
     nextBusinessDay(): TemporalWrapper;
+    /** The last business day strictly before this local date. */
+    previousBusinessDay(): TemporalWrapper;
   }
 }
 

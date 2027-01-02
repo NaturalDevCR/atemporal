@@ -319,6 +319,7 @@ export const PARSE_THRESHOLDS = {
  * Common parsing patterns
  */
 export const PARSE_PATTERNS = {
+  TIME_ONLY: /^\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$/,
   ISO_DATE: /^\d{4}-\d{2}-\d{2}$/,
   ISO_DATETIME: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z?$/,
   ISO_DATETIME_TZ: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?[+-]\d{2}:\d{2}$/,

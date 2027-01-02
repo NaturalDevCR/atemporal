@@ -3,6 +3,7 @@
  * considering a list of busy periods.
  */
 
+import type { Temporal } from "../types/temporal";
 import type { TemporalWrapper } from "../TemporalWrapper";
 import type { Plugin, AtemporalFactory, DateInput } from "../types";
 import { markAsPlugin } from '../typeGuards';
@@ -16,30 +17,11 @@ export interface AvailabilityOptions {
   /** The overall window to search for slots. */
   range: TimeSlot;
   /** The duration of the desired slot. */
-  duration: {
-    years?: number;
-    months?: number;
-    weeks?: number;
-    days?: number;
-    hours?: number;
-    minutes?: number;
-    seconds?: number;
-    milliseconds?: number;
-  };
-  /**
-   * How frequently to check for a new slot.
-   * Defaults to the value of `duration` if not provided.
-   */
-  interval?: {
-    years?: number;
-    months?: number;
-    weeks?: number;
-    days?: number;
-    hours?: number;
-    minutes?: number;
-    seconds?: number;
-    milliseconds?: number;
-  };
+  duration: Temporal.DurationLike;
+  /** Spacing between starts. Defaults to the slot duration. */
+  interval?: Temporal.DurationLike;
+  /** Return at most this many starts in chronological order. */
+  limit?: number;
   /** Array of busy periods to avoid. */
   busySlots: TimeSlot[];
 }
@@ -58,7 +40,22 @@ function normalizeSlot(
   return { start, end };
 }
 
-const timeSlotsPlugin: Plugin = (Atemporal, atemporal: AtemporalFactory) => {
+function advance(cursor: TemporalWrapper, step: Temporal.Duration): TemporalWrapper | null {
+  let next: TemporalWrapper;
+  try {
+    next = cursor.add(step);
+  } catch (error) {
+    // A positive step beyond Temporal's upper bound also exceeds the window.
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+  if (next.raw.epochNanoseconds <= cursor.raw.epochNanoseconds) {
+    throw new RangeError("Slot duration and interval must advance time");
+  }
+  return next;
+}
+
+const timeSlotsPlugin: Plugin = (_Atemporal, atemporal: AtemporalFactory) => {
   /**
    * Finds available start times for slots of a given duration within a range,
    * avoiding specified busy slots.
@@ -66,9 +63,11 @@ const timeSlotsPlugin: Plugin = (Atemporal, atemporal: AtemporalFactory) => {
   atemporal.findAvailableSlots = (
     options: AvailabilityOptions
   ): TemporalWrapper[] => {
-    const { range, duration, busySlots } = options;
+    const { range, duration, busySlots, limit } = options;
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+      throw new RangeError("Slot limit must be a positive safe integer");
+    }
 
-    // 1. Normalize Range
     const window = normalizeSlot(range, atemporal);
     if (!window) return [];
 
@@ -78,78 +77,50 @@ const timeSlotsPlugin: Plugin = (Atemporal, atemporal: AtemporalFactory) => {
       throw new RangeError("Slot duration and interval must be positive");
     }
 
-    // 2. Normalize and Sort Busy Slots
-    const normalizedBusySlots = busySlots
-      .map((slot) => normalizeSlot(slot, atemporal))
-      .filter(
-        (slot): slot is { start: TemporalWrapper; end: TemporalWrapper } =>
-          slot !== null
-      )
-      .sort((a, b) => {
-        const first = a.start.raw.epochNanoseconds;
-        const second = b.start.raw.epochNanoseconds;
-        return first < second ? -1 : first > second ? 1 : 0;
-      });
+    const end = window.end.raw.epochNanoseconds;
+    const busy = busySlots
+      .map(slot => normalizeSlot(slot, atemporal))
+      .filter(slot => slot !== null)
+      .map(slot => ({ start: slot.start.raw.epochNanoseconds, end: slot.end.raw.epochNanoseconds }))
+      .filter(slot => slot.start < end && slot.end > window.start.raw.epochNanoseconds)
+      .sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
 
-    // 3. Merge Overlapping Busy Slots
-    const mergedBusySlots: { start: TemporalWrapper; end: TemporalWrapper }[] =
-      [];
-    for (const slot of normalizedBusySlots) {
-      if (mergedBusySlots.length === 0) {
-        mergedBusySlots.push(slot);
-      } else {
-        const last = mergedBusySlots[mergedBusySlots.length - 1];
-        if (slot.start.raw.epochNanoseconds <= last.end.raw.epochNanoseconds) {
-          // Overlap or touching: extend the last slot if needed
-          if (slot.end.isAfter(last.end)) {
-            mergedBusySlots[mergedBusySlots.length - 1] = {
-              start: last.start,
-              end: slot.end,
-            };
-          }
-        } else {
-          mergedBusySlots.push(slot);
-        }
-      }
-    }
-
-    // 4. Search for Slots
     const results: TemporalWrapper[] = [];
-    let cursor = window.start.clone();
+    const fixedStep = !intervalObj.years && !intervalObj.months && !intervalObj.weeks && !intervalObj.days;
+    let cursor = window.start;
+    let index = 0;
+    while (cursor.raw.epochNanoseconds < end) {
+      const start = cursor.raw.epochNanoseconds;
+      // Only the first unexpired period can rule out an otherwise free slot.
+      // This also works for nested periods and allows touching boundaries.
+      while (index < busy.length && busy[index].end <= start) index++;
+      const block = busy[index];
+      const slotEnd = advance(cursor, durationObj);
+      if (!slotEnd || slotEnd.raw.epochNanoseconds > end) break;
 
-    while (cursor.isBefore(window.end)) {
-      const slotEnd = cursor.add(durationObj);
-      if (!slotEnd.isAfter(cursor)) {
-        throw new RangeError("Slot duration must advance time");
-      }
-
-      // Stop if potential slot exceeds the window end
-      if (slotEnd.isAfter(window.end)) {
+      const free = !block || slotEnd.raw.epochNanoseconds <= block.start;
+      if (free) {
+        results.push(cursor);
+        if (results.length === limit) break;
+      } else if (block.end >= end) {
         break;
       }
 
-      // Check overlap with any busy slot
-      let isBusy = false;
-      for (const busy of mergedBusySlots) {
-        // Check if (Cursor < BusyEnd) AND (SlotEnd > BusyStart)
-        // Using exclusive bounds for specific touching logic:
-        // A slot ending at 10:00 is valid even if busy starts at 10:00.
-        if (cursor.isBefore(busy.end) && slotEnd.isAfter(busy.start)) {
-          isBusy = true;
-          break;
-        }
+      const next = intervalObj === durationObj ? slotEnd : advance(cursor, intervalObj);
+      if (!next) break;
+      // Jump over a busy period on the original grid. Calendar steps must
+      // advance individually because their elapsed length can vary across DST.
+      if (!free && fixedStep && next.raw.epochNanoseconds < block.end) {
+        const step = next.raw.epochNanoseconds - start;
+        const delta = ((block.end - start + step - 1n) / step) * step;
+        if (start + delta >= end) break;
+        cursor = cursor.add(atemporal.duration({
+          seconds: Number(delta / 1_000_000_000n),
+          nanoseconds: Number(delta % 1_000_000_000n),
+        }));
+      } else {
+        cursor = next;
       }
-
-      if (!isBusy) {
-        results.push(cursor);
-      }
-
-      // Advance cursor
-      const next = cursor.add(intervalObj);
-      if (!next.isAfter(cursor)) {
-        throw new RangeError("Slot interval must advance time");
-      }
-      cursor = next;
     }
 
     return results;

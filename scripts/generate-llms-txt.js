@@ -243,8 +243,8 @@ function buildMethodIndex() {
     '| weekDay | `.weekday()`, `atemporal.setWeekStartsOn(day)`, `.startOf("week")`, `.endOf("week")` | `atemporal/plugins/weekDay` |',
     '| durationHumanizer | `atemporal.humanize(durationLike, options?)` | `atemporal/plugins/durationHumanizer` |',
     '| dateRangeOverlap | `atemporal.checkDateRangeOverlap(a, b)`, `.rangeOverlapsWith(range)`, `.to(end)` | `atemporal/plugins/dateRangeOverlap` |',
-    '| businessDays | `.isBusinessDay()`, `.isHoliday()`, `.isWeekend()`, `.addBusinessDays(n)`, `.subtractBusinessDays(n)`, `.nextBusinessDay()` | `atemporal/plugins/businessDays` |',
-    '| timeSlots | `atemporal.findAvailableSlots({ range, duration, interval?, busySlots })` | `atemporal/plugins/timeSlots` |',
+    '| businessDays | `.isBusinessDay()`, `.isHoliday()`, `.isWeekend()`, `.addBusinessDays(n)`, `.subtractBusinessDays(n)`, `.nextBusinessDay()`, `.previousBusinessDay()` | `atemporal/plugins/businessDays` |',
+    '| timeSlots | `atemporal.findAvailableSlots({ range, duration, interval?, busySlots, limit? })` | `atemporal/plugins/timeSlots` |',
     '',
   ].join('\n');
 }
