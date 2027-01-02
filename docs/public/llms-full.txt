@@ -113,8 +113,8 @@ See [Migrating to v3](https://naturaldevcr.github.io/atemporal/migration/v3.html
 | weekDay | `.weekday()`, `atemporal.setWeekStartsOn(day)`, `.startOf("week")`, `.endOf("week")` | `atemporal/plugins/weekDay` |
 | durationHumanizer | `atemporal.humanize(durationLike, options?)` | `atemporal/plugins/durationHumanizer` |
 | dateRangeOverlap | `atemporal.checkDateRangeOverlap(a, b)`, `.rangeOverlapsWith(range)`, `.to(end)` | `atemporal/plugins/dateRangeOverlap` |
-| businessDays | `.isBusinessDay()`, `.isHoliday()`, `.isWeekend()`, `.addBusinessDays(n)`, `.subtractBusinessDays(n)`, `.nextBusinessDay()` | `atemporal/plugins/businessDays` |
-| timeSlots | `atemporal.findAvailableSlots({ range, duration, interval?, busySlots })` | `atemporal/plugins/timeSlots` |
+| businessDays | `.isBusinessDay()`, `.isHoliday()`, `.isWeekend()`, `.addBusinessDays(n)`, `.subtractBusinessDays(n)`, `.nextBusinessDay()`, `.previousBusinessDay()` | `atemporal/plugins/businessDays` |
+| timeSlots | `atemporal.findAvailableSlots({ range, duration, interval?, busySlots, limit? })` | `atemporal/plugins/timeSlots` |
 
 ---
 
@@ -1092,6 +1092,16 @@ const clone = atemporal(original);
 // Specify a time zone on creation
 atemporal("2025-01-01T12:00:00", "America/New_York");
 ```
+
+The callable factory accepts minute precision, fractions of a second up to
+nine digits, and bracketed time zones. For example,
+`atemporal("2026-11-01T01:30-05:00[America/New_York]")` selects the second
+occurrence of 01:30. An explicit target zone converts that instant.
+Impossible dates such as `2026-04-31` return an invalid wrapper.
+
+The strings `today`, `tomorrow`, and `yesterday` resolve to the start of the
+local day in the requested zone. Time-only strings such as `09:30` use the
+current date in that zone, including after midnight.
 
 ## `atemporal.from()`
 
@@ -2622,7 +2632,7 @@ console.log(monday.format("YYYY-MM-DD")); // "2023-01-09" (Monday)
 
 ```ts
 interface BusinessDaysOptions {
-  holidays?: string[];       // Array of ISO date strings (YYYY-MM-DD)
+  holidays?: (string | Date)[];       // Array of ISO date strings (YYYY-MM-DD)
   weekendDays?: number[];    // Days considered weekend (1=Monday, 7=Sunday). Default: [6, 7]
 }
 
@@ -2636,7 +2646,7 @@ atemporal.setBusinessDaysConfig({
 ```
 
 > [!NOTE]
-> Holidays should be provided as ISO date strings in the format `YYYY-MM-DD`. They are normalized internally for accurate comparison.
+> Holidays should be provided as ISO date strings in the format `YYYY-MM-DD`. JavaScript `Date` values use their UTC calendar date.
 
 `weekendDays` must contain ISO weekday numbers from 1 to 7 and leave at least one business day. Invalid values throw a `RangeError`.
 
@@ -2678,7 +2688,8 @@ friday.isWeekend(); // true (Friday)
 Adds `n` working days, skipping weekends and holidays. `n` must be a safe integer.
 
 ```ts
-const thursday = atemporal("2024-07-04"); // Thursday + holiday
+atemporal.setBusinessDaysConfig({ holidays: ["2024-07-05"], weekendDays: [6, 7] });
+const thursday = atemporal("2024-07-04");
 thursday.addBusinessDays(1);  // Next business day after skipping Friday (holiday) + weekend
 // => Monday 2024-07-08
 ```
@@ -2702,9 +2713,25 @@ const friday = atemporal("2024-01-05");
 friday.nextBusinessDay(); // Monday 2024-01-08 (skips weekend)
 ```
 
-## Performance Note
+### `.previousBusinessDay()`
 
-All checks (`isBusinessDay`, `isHoliday`, `isWeekend`) are computed fresh without caching. For very large holiday lists (thousands of entries), consider preprocessing holidays into a `Set` or performing batch operations.
+Returns the last business day strictly before the current local date. It is
+equivalent to `.subtractBusinessDays(1)` and respects the same weekend and
+holiday configuration.
+
+```ts
+atemporal.setBusinessDaysConfig({ holidays: ["2026-12-25"], weekendDays: [6, 7] });
+const monday = atemporal.parse("2026-12-28T09:00", { timeZone: "America/New_York" });
+monday.previousBusinessDay().toString(); // "2026-12-24T09:00:00-05:00"
+```
+
+## Calendar behavior
+
+Business-day arithmetic preserves the original local time when crossing a
+weekend with a clock change. It skips dates missing from the local calendar.
+If the requested time falls in a gap on the destination date, Temporal moves
+it forward by the size of the gap. Holiday lookup uses a set built when you
+configure the calendar.
 
 
 
@@ -2745,6 +2772,7 @@ interface AvailabilityOptions {
   range: DateRange;                // { start, end } — the search window
   duration: Temporal.DurationLike; // Duration of each slot
   interval?: Temporal.DurationLike; // Gap between slot start times (default: same as duration)
+  limit?: number;                 // Maximum number of free starts to return
   busySlots: Array<DateRange>;     // Array of { start, end } — occupied periods
 }
 ```
@@ -2753,14 +2781,30 @@ interface AvailabilityOptions {
 
 Returns `TemporalWrapper[]`. Add the requested duration to a start value to get the end of that slot. A zero or negative duration or interval throws a `RangeError`.
 
+### Getting the first available appointment
+
+Pass a positive safe integer as `limit` to stop as soon as that many free starts
+are found. An invalid limit throws a `RangeError`. Omit it to return all starts.
+
+```ts
+const [first] = atemporal.findAvailableSlots({
+  range: { start: "2026-01-05T09:00Z", end: "2026-01-05T17:00Z" },
+  duration: { minutes: 30 },
+  interval: { minutes: 15 },
+  busySlots: [{ start: "2026-01-05T09:00Z", end: "2026-01-05T10:07Z" }],
+  limit: 1,
+});
+first?.toISOString(); // "2026-01-05T10:15:00.000Z"
+```
+
 ## How It Works
 
-The algorithm operates in two phases:
-
-1. **Merge overlapping busy slots**: Overlapping or touching busy periods are merged into a single blocked span to simplify checking.
-2. **Scan for free slots**: Starting from the beginning of the range, the algorithm advances in steps of `interval` and checks each potential slot against the merged busy periods. A slot is free when its end does not extend into the next busy period.
-
-Touching boundaries are considered non-overlapping — a slot that ends exactly when a busy period starts is valid.
+Starts follow the interval from the beginning of the window. An appointment
+can end exactly when a busy period begins or start exactly when it ends.
+The search sorts busy periods once and skips expired entries as it advances.
+For fixed intervals it can jump over a reservation while staying on the
+original schedule. Calendar intervals advance one step at a time to account
+for changes in local time.
 
 ## Examples
 
@@ -2780,7 +2824,7 @@ const slots = atemporal.findAvailableSlots({
 // 10:30-11:00 ✓
 ```
 
-### Multiple overlapping busy slots (auto-merged)
+### Multiple overlapping busy slots
 
 ```ts
 const slots = atemporal.findAvailableSlots({
@@ -2792,7 +2836,7 @@ const slots = atemporal.findAvailableSlots({
   ],
 });
 
-// Overlapping busy slots are merged into 09:30-10:15
+// Overlapping busy slots block 09:30-10:15
 // Result: 09:00-09:30, 10:30-11:00, 11:00-11:30, 11:30-12:00
 ```
 

@@ -128,3 +128,55 @@ describe("Time Slots Plugin", () => {
     expect(slots).toHaveLength(1);
   });
 });
+
+describe("bounded slot search", () => {
+  const range = { start: "2026-01-05T09:00Z", end: "2026-01-05T17:00Z" };
+  const duration = { minutes: 30 };
+
+  test.each([0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects limit %s", limit => {
+    expect(() => atemporal.findAvailableSlots({ range, duration, limit, busySlots: [] })).toThrow(RangeError);
+  });
+
+  test("finds the first free starts on the original grid after unsorted, nested and touching blocks", () => {
+    const busySlots = [
+      { start: "2026-01-05T10:00Z", end: "2026-01-05T10:15Z" },
+      { start: "2026-01-05T09:05Z", end: "2026-01-05T10:17Z" },
+      { start: "2026-01-05T10:17Z", end: "2026-01-05T11:05Z" },
+      { start: "2026-01-05T11:45Z", end: "2026-01-05T12:00Z" },
+    ];
+    const options = { range, duration, busySlots, interval: { minutes: 15 } };
+    const starts = atemporal.findAvailableSlots({ ...options, limit: 2 });
+    expect(starts.map(d => d.format("HH:mm"))).toEqual(["11:15", "12:00"]);
+    expect(starts.map(String)).toEqual(atemporal.findAvailableSlots(options).slice(0, 2).map(String));
+  });
+
+  test("jumps to the first free nanosecond without enumerating a whole day", () => {
+    const start = "2026-02-01T00:00:00Z";
+    const end = "2026-02-01T23:59:59.999999999Z";
+    const slots = atemporal.findAvailableSlots({
+      range: { start, end: "2026-02-02T00:00:00Z" },
+      busySlots: [{ start, end }],
+      duration: { nanoseconds: 1 },
+      limit: 1,
+    });
+    expect(slots.map(slot => slot.raw.toInstant().toString())).toEqual([end]);
+  });
+
+  test("retains local calendar steps across a DST transition", () => {
+    const slots = atemporal.findAvailableSlots({
+      range: { start: "2026-03-06T09:00[America/New_York]", end: "2026-03-10T10:00[America/New_York]" },
+      busySlots: [{ start: "2026-03-05T00:00Z", end: "2026-03-09T13:00Z" }],
+      duration: { hours: 1 },
+      interval: { days: 1 },
+      limit: 1,
+    });
+    expect(slots.map(String)).toEqual(["2026-03-09T09:00:00-04:00"]);
+  });
+
+  test("stops at Temporal's maximum instant even if the next step overflows", () => {
+    const end = 8640000000000000;
+    const options = { range: { start: end - 60000, end }, busySlots: [] };
+    expect(atemporal.findAvailableSlots({ ...options, duration: { minutes: 1 }, interval: { hours: 1 } })).toHaveLength(1);
+    expect(atemporal.findAvailableSlots({ ...options, duration })).toEqual([]);
+  });
+});

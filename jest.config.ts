@@ -47,12 +47,14 @@ const config: Config = {
     
     modulePathIgnorePatterns: [
         '<rootDir>/dist/',
+        '<rootDir>/tmp/integration-fixtures/',
         '<rootDir>/\\.worktrees/',
     ],
     
     // Exclude performance tests in CI environments
     testPathIgnorePatterns: [
         '<rootDir>/dist/',
+        '<rootDir>/tmp/integration-fixtures/',
         ...(process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' 
             ? ['<rootDir>/src/__tests__/performance.test.ts', '<rootDir>/src/__tests__/from-performance.test.ts']
             : [])

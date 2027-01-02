@@ -245,10 +245,10 @@ describe('ParseCoordinator', () => {
             });
 
             it('should handle large batches efficiently', async () => {
-                const inputs: TemporalInput[] = Array.from({ length: 50 }, (_, i) => 
-                    `2023-01-${String(i + 1).padStart(2, '0')}T12:00:00Z`
+                const inputs = Array.from({ length: 50 }, (_, i) =>
+                    new Date(Date.UTC(2023, 0, i + 1, 12)).toISOString()
                 );
-                
+
                 const startTime = performance.now();
                 const results = await coordinator.batchParse(inputs, testOptions);
                 const endTime = performance.now();
@@ -256,10 +256,17 @@ describe('ParseCoordinator', () => {
                 expect(results).toHaveLength(50);
                 expect(endTime - startTime).toBeLessThan(5000); // Should complete reasonably fast
                 
-                results.forEach(result => {
-                    expect(result.result).toBeInstanceOf(Temporal.ZonedDateTime);
-                    expect(result.error).toBeUndefined();
+                results.forEach(({ result, error }, index) => {
+                    expect(result).toBeInstanceOf(Temporal.ZonedDateTime);
+                    expect(result?.epochMilliseconds).toBe(Date.parse(inputs[index]));
+                    expect(error).toBeUndefined();
                 });
+            });
+
+            it('rejects nonexistent dates instead of reading the year as a timestamp', async () => {
+                const [entry] = await coordinator.batchParse(['2023-01-50T12:00:00Z'], testOptions);
+                expect(entry.result).toBeUndefined();
+                expect(entry.error).toBeInstanceOf(Error);
             });
 
             it('should handle empty batch', async () => {
