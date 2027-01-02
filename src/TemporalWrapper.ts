@@ -353,8 +353,19 @@ export class TemporalWrapper {
                 return this._cloneWith(calendarPeriodStart(this.datetime.toPlainDate(), unit).toZonedDateTime(this.timeZoneId));
             case 'hour':
             case 'minute':
-            case 'second':
-                return this._cloneWith(this.datetime.round({ smallestUnit: unit, roundingMode: 'floor' }));
+            case 'second': {
+                const dateTime = this.datetime;
+                const start = dateTime.round({ smallestUnit: unit, roundingMode: 'floor' });
+                // A partial rollback can put the rounded clock in the earlier
+                // occurrence. The later occurrence starts at the transition.
+                if (start.offsetNanoseconds !== dateTime.offsetNanoseconds) {
+                    const transition = start.getTimeZoneTransition('next');
+                    if (transition && transition.epochNanoseconds <= dateTime.epochNanoseconds) {
+                        return this._cloneWith(transition);
+                    }
+                }
+                return this._cloneWith(start);
+            }
         }
     }
 

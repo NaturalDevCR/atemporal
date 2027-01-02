@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [3.3.0](https://github.com/NaturalDevCR/atemporal/compare/v3.2.0...v3.3.0) (2027-01-02)
+
+### Features
+
+- Pass `limit: 1` to `findAvailableSlots()` to get the first available start, or a larger positive integer to get several. Fixed intervals now skip busy periods while keeping the original start schedule.
+- Use `.previousBusinessDay()` to find the last working day before a date, respecting configured holidays and weekends.
+
+### Bug fixes
+
+- The callable factory rejects impossible ISO dates and invalid offsets. It accepts minute precision, fractional seconds up to nine digits, and named time zones in brackets.
+- Relative days and time-only inputs follow the requested zone and refresh at local midnight.
+- Business-day arithmetic skips missing local dates without looping and preserves the original clock time across weekend clock changes.
+- `.startOf('hour')` respects the second occurrence of a partially repeated hour. Availability searches stop safely at the latest representable instant.
+
+### Maintenance
+
+- Update development and integration dependencies and add regression coverage for scheduling and parsing ([#123](https://github.com/NaturalDevCR/atemporal/pull/123)).
+
 ## [3.2.0](https://github.com/NaturalDevCR/atemporal/compare/v3.1.0...v3.2.0) (2026-12-08)
 
 

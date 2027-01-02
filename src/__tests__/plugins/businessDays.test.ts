@@ -135,4 +135,27 @@ describe("Business Days Plugin", () => {
       expect(() => friday.addBusinessDays(days)).toThrow(RangeError);
     }
   });
+
+  test("skips Apia's missing Friday in either direction", () => {
+    const saturday = atemporal("2011-12-31T10:00:00", "Pacific/Apia");
+    expect(saturday.subtractBusinessDays(1).toString()).toBe("2011-12-29T10:00:00-10:00");
+    atemporal.setBusinessDaysConfig({ weekendDays: [] });
+    const previous = saturday.previousBusinessDay();
+    expect(previous.day).toBe(29);
+    expect(previous.nextBusinessDay().raw.equals(saturday.raw)).toBe(true);
+  });
+
+  test("keeps the original local clock when an intermediate weekend has a DST gap", () => {
+    const friday = atemporal("2026-03-06T02:30:00", "America/New_York");
+    const monday = friday.nextBusinessDay();
+    expect(monday.toString()).toBe("2026-03-09T02:30:00-04:00");
+    expect(monday.previousBusinessDay().raw.equals(friday.raw)).toBe(true);
+  });
+
+  test("skips holidays and custom weekends when looking backwards", () => {
+    atemporal.setBusinessDaysConfig({ weekendDays: [5, 6], holidays: ["2026-01-01"] });
+    const sunday = atemporal("2026-01-04T09:30:00", "Asia/Tokyo");
+    expect(sunday.previousBusinessDay().toString()).toBe("2025-12-31T09:30:00+09:00");
+    expect(atemporal("invalid").previousBusinessDay().isValid()).toBe(false);
+  });
 });

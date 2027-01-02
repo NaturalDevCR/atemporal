@@ -489,8 +489,8 @@ export class FallbackStrategy implements ParseStrategy {
     
     // 4. Try parsing as number string (timestamp)
     try {
-      const num = parseFloat(str);
-      if (Number.isFinite(num)) {
+      const num = Number(str);
+      if (str.trim() && Number.isFinite(num)) {
         return this.parseAsNumber(num, context);
       }
     } catch {

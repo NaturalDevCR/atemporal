@@ -27,7 +27,7 @@ console.log(monday.format("YYYY-MM-DD")); // "2023-01-09" (Monday)
 
 ```ts
 interface BusinessDaysOptions {
-  holidays?: string[];       // Array of ISO date strings (YYYY-MM-DD)
+  holidays?: (string | Date)[];       // Array of ISO date strings (YYYY-MM-DD)
   weekendDays?: number[];    // Days considered weekend (1=Monday, 7=Sunday). Default: [6, 7]
 }
 
@@ -41,7 +41,7 @@ atemporal.setBusinessDaysConfig({
 ```
 
 > [!NOTE]
-> Holidays should be provided as ISO date strings in the format `YYYY-MM-DD`. They are normalized internally for accurate comparison.
+> Holidays should be provided as ISO date strings in the format `YYYY-MM-DD`. JavaScript `Date` values use their UTC calendar date.
 
 `weekendDays` must contain ISO weekday numbers from 1 to 7 and leave at least one business day. Invalid values throw a `RangeError`.
 
@@ -83,7 +83,8 @@ friday.isWeekend(); // true (Friday)
 Adds `n` working days, skipping weekends and holidays. `n` must be a safe integer.
 
 ```ts
-const thursday = atemporal("2024-07-04"); // Thursday + holiday
+atemporal.setBusinessDaysConfig({ holidays: ["2024-07-05"], weekendDays: [6, 7] });
+const thursday = atemporal("2024-07-04");
 thursday.addBusinessDays(1);  // Next business day after skipping Friday (holiday) + weekend
 // => Monday 2024-07-08
 ```
@@ -107,6 +108,22 @@ const friday = atemporal("2024-01-05");
 friday.nextBusinessDay(); // Monday 2024-01-08 (skips weekend)
 ```
 
-## Performance Note
+### `.previousBusinessDay()`
 
-All checks (`isBusinessDay`, `isHoliday`, `isWeekend`) are computed fresh without caching. For very large holiday lists (thousands of entries), consider preprocessing holidays into a `Set` or performing batch operations.
+Returns the last business day strictly before the current local date. It is
+equivalent to `.subtractBusinessDays(1)` and respects the same weekend and
+holiday configuration.
+
+```ts
+atemporal.setBusinessDaysConfig({ holidays: ["2026-12-25"], weekendDays: [6, 7] });
+const monday = atemporal.parse("2026-12-28T09:00", { timeZone: "America/New_York" });
+monday.previousBusinessDay().toString(); // "2026-12-24T09:00:00-05:00"
+```
+
+## Calendar behavior
+
+Business-day arithmetic preserves the original local time when crossing a
+weekend with a clock change. It skips dates missing from the local calendar.
+If the requested time falls in a gap on the destination date, Temporal moves
+it forward by the size of the gap. Holiday lookup uses a set built when you
+configure the calendar.
