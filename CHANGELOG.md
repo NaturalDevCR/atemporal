@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [3.3.0](https://github.com/NaturalDevCR/atemporal/compare/v3.2.0...v3.3.0) (2027-01-02)
+
+
+### Features
+
+* add bounded slot search and previous business day, fix calendar parsing ([#123](https://github.com/NaturalDevCR/atemporal/issues/123)) ([8c42b87](https://github.com/NaturalDevCR/atemporal/commit/8c42b870c306f00c3c98d2ee259d3441f8727c42))
+
 ## [3.2.0](https://github.com/NaturalDevCR/atemporal/compare/v3.1.0...v3.2.0) (2026-12-08)
 
 
