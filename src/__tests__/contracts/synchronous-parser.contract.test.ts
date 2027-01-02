@@ -70,7 +70,7 @@ describe('calendar inputs in the compatibility factory', () => {
     '2025-02-29', '1900-02-29T12:00:00Z', '2026-04-31', '2026-04-31T10:00:00Z',
     '2026-01-01T12:00:00+24:00', '2026-01-01T12:00:00+01:80',
     '2026-07-15T10:00:00+02:00[America/New_York]', '2026-07-15T10:00:00[Not/AZone]',
-    '2026-01-01T14:15:00.1234567890Z', '2026-01-01T12:00:00Zjunk',
+    '2026-01-01T14:15:00.1234567890Z', '2026-01-01T12:00:00Zjunk', '2026-04-31junk',
   ])('does not normalize %s into another date or an epoch timestamp', (input) => {
     expect(atemporal(input).isValid()).toBe(false);
   });
@@ -88,6 +88,7 @@ describe('calendar inputs in the compatibility factory', () => {
   });
 
   test('uses the requested zone for local times with minute precision', () => {
+    expect(atemporal('2026-07-15T09:30[u-ca=hebrew]', 'Asia/Tokyo').raw.calendarId).toBe('hebrew');
     expect(atemporal('2026-07-15T09:30', 'Asia/Tokyo').toISOString()).toBe('2026-07-15T00:30:00.000Z');
   });
 
@@ -97,6 +98,7 @@ describe('calendar inputs in the compatibility factory', () => {
     try {
       expect(atemporal('Today', zone).toString()).toBe('2026-03-07T00:00:00-05:00');
       expect(atemporal('09:30', zone).day).toBe(7);
+      expect(atemporal('9:30', zone).toString()).toBe('2026-03-07T09:30:00-05:00');
       jest.advanceTimersByTime(2000);
       expect(atemporal('Today', zone).toString()).toBe('2026-03-08T00:00:00-05:00');
       expect(atemporal('09:30', zone).day).toBe(8);

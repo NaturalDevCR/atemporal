@@ -143,11 +143,12 @@ export class StringParseStrategy implements ParseStrategy {
 
     // Reject impossible dates before Date can roll them into the following month.
     // Temporal also validates the relationship between a named zone and its offset.
-    if (hasTrailingTimeZoneAnnotation(str)) {
+    if (str.includes("[")) {
       try {
-        Temporal.ZonedDateTime.from(str);
+        if (hasTrailingTimeZoneAnnotation(str)) Temporal.ZonedDateTime.from(str);
+        else Temporal.PlainDateTime.from(str);
       } catch {
-        errors.push("Invalid zoned datetime");
+        errors.push("Invalid annotated datetime");
       }
     } else {
       const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[Tt ](\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:[.,]\d{1,9})?)?(?:[Zz]|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/.exec(str);
@@ -163,7 +164,7 @@ export class StringParseStrategy implements ParseStrategy {
         } else if ((month === 2 && day > 29) || ([4, 6, 9, 11].includes(month) && day > 30)) {
           errors.push('Day ' + day + ' does not exist in month ' + month);
         }
-      } else if (/^\d{4}-\d{1,2}-\d{1,2}[Tt]/.test(str)) {
+      } else if (/^\d{4}-\d{1,2}-\d{1,2}[^\d ]/.test(str)) {
         errors.push("Malformed ISO datetime string format");
       }
     }
@@ -266,6 +267,7 @@ export class StringParseStrategy implements ParseStrategy {
         currentDate = Temporal.Now.plainDateISO("UTC").toString();
       }
 
+      if (normalized[1] === ":") normalized = "0" + normalized;
       normalized = currentDate + "T" + normalized;
       appliedTransforms.push("time-only-to-iso");
     }
