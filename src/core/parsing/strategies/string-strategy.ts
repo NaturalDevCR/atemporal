@@ -2,6 +2,7 @@
  * @file String parsing strategy for handling string-based temporal inputs
  */
 
+import { hasTrailingTimeZoneAnnotation } from "../input-safety";
 import { Temporal } from "../../temporal-api";
 import type { Temporal as TemporalNS } from '../../../types/temporal';
 import type { TemporalInput, StrictParsingOptions } from "../../../types/index";
@@ -140,93 +141,30 @@ export class StringParseStrategy implements ParseStrategy {
       warnings.push("String contains undefined or null values");
     }
 
-    // Validate ISO format strings more strictly
-    if (str.includes("T") && str.includes("-")) {
-      // This looks like an ISO datetime string, validate it more strictly
-      const isoPattern =
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?(Z|[+-]\d{2}:?\d{2})?$/;
-
-      // Check for ISO-like pattern with potentially invalid values
-      const isoLikePattern =
-        /^(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{1,2}):(\d{1,2})(\.\d{3})?(Z|[+-]\d{2}:?\d{2})?$/;
-      const isoLikeMatch = str.match(isoLikePattern);
-
-      if (isoLikeMatch) {
-        // Extract and validate date/time components
-        const [, year, month, day, hour, minute, second] = isoLikeMatch;
-        const yearNum = parseInt(year, 10);
-        const monthNum = parseInt(month, 10);
-        const dayNum = parseInt(day, 10);
-        const hourNum = parseInt(hour, 10);
-        const minuteNum = parseInt(minute, 10);
-        const secondNum = parseInt(second, 10);
-
-        if (monthNum < 1 || monthNum > 12) {
-          errors.push(
-            `Invalid month: ${monthNum}. Month must be between 1 and 12`
-          );
-        }
-        if (dayNum < 1 || dayNum > 31) {
-          errors.push(`Invalid day: ${dayNum}. Day must be between 1 and 31`);
-        }
-        if (hourNum < 0 || hourNum > 23) {
-          errors.push(
-            `Invalid hour: ${hourNum}. Hour must be between 0 and 23`
-          );
-        }
-        if (minuteNum < 0 || minuteNum > 59) {
-          errors.push(
-            `Invalid minute: ${minuteNum}. Minute must be between 0 and 59`
-          );
-        }
-        if (secondNum < 0 || secondNum > 59) {
-          errors.push(
-            `Invalid second: ${secondNum}. Second must be between 0 and 59`
-          );
-        }
-
-        // Additional validation for impossible dates
-        if (monthNum === 2 && dayNum > 29) {
-          errors.push(`February ${dayNum} does not exist`);
-        } else if ([4, 6, 9, 11].includes(monthNum) && dayNum > 30) {
-          errors.push(
-            `Day ${dayNum} does not exist in month ${monthNum} (max: 30 days)`
-          );
-        }
-      } else if (str.includes("T")) {
-        // Malformed ISO-like string that doesn't match expected pattern
-        errors.push("Malformed ISO datetime string format");
+    // Reject impossible dates before Date can roll them into the following month.
+    // Temporal also validates the relationship between a named zone and its offset.
+    if (hasTrailingTimeZoneAnnotation(str)) {
+      try {
+        Temporal.ZonedDateTime.from(str);
+      } catch {
+        errors.push("Invalid zoned datetime");
       }
-    }
-
-    // Validate simple date formats (YYYY-MM-DD)
-    else if (str.includes("-") && /^\d{4}-\d{1,2}-\d{1,2}$/.test(str)) {
-      const datePattern = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
-      const dateMatch = str.match(datePattern);
-
-      if (dateMatch) {
-        const [, year, month, day] = dateMatch;
-        const yearNum = parseInt(year, 10);
-        const monthNum = parseInt(month, 10);
-        const dayNum = parseInt(day, 10);
-
-        if (monthNum < 1 || monthNum > 12) {
-          errors.push(
-            `Invalid month: ${monthNum}. Month must be between 1 and 12`
-          );
+    } else {
+      const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[Tt ](\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:[.,]\d{1,9})?)?(?:[Zz]|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/.exec(str);
+      if (iso) {
+        const [, year, month, day, hour, minute, second] = iso.map(Number);
+        if (month < 1 || month > 12) errors.push('Invalid month: ' + month);
+        if (day < 1 || day > 31) errors.push('Invalid day: ' + day);
+        if (hour > 23) errors.push('Invalid hour: ' + hour);
+        if (minute > 59) errors.push('Invalid minute: ' + minute);
+        if (second > 59) errors.push('Invalid second: ' + second);
+        if (month === 2 && day === 29 && !this.isLeapYear(year)) {
+          errors.push("Invalid leap day");
+        } else if ((month === 2 && day > 29) || ([4, 6, 9, 11].includes(month) && day > 30)) {
+          errors.push('Day ' + day + ' does not exist in month ' + month);
         }
-        if (dayNum < 1 || dayNum > 31) {
-          errors.push(`Invalid day: ${dayNum}. Day must be between 1 and 31`);
-        }
-
-        // Additional validation for impossible dates
-        if (monthNum === 2 && dayNum > 29) {
-          errors.push(`February ${dayNum} does not exist`);
-        } else if ([4, 6, 9, 11].includes(monthNum) && dayNum > 30) {
-          errors.push(
-            `Day ${dayNum} does not exist in month ${monthNum} (max: 30 days)`
-          );
-        }
+      } else if (/^\d{4}-\d{1,2}-\d{1,2}[Tt]/.test(str)) {
+        errors.push("Malformed ISO datetime string format");
       }
     }
 
@@ -277,23 +215,12 @@ export class StringParseStrategy implements ParseStrategy {
     if (lowerStr === "now") {
       normalized = new Date().toISOString();
       appliedTransforms.push("now-to-iso");
-    } else if (lowerStr === "today") {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      normalized = today.toISOString();
-      appliedTransforms.push("today-to-iso");
-    } else if (lowerStr === "tomorrow") {
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      tomorrow.setHours(0, 0, 0, 0);
-      normalized = tomorrow.toISOString();
-      appliedTransforms.push("tomorrow-to-iso");
-    } else if (lowerStr === "yesterday") {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      yesterday.setHours(0, 0, 0, 0);
-      normalized = yesterday.toISOString();
-      appliedTransforms.push("yesterday-to-iso");
+    } else if (PARSE_PATTERNS.HUMAN_READABLE.test(lowerStr)) {
+      const zone = context.options.timeZone || "UTC";
+      const days = lowerStr === "today" ? 0 : lowerStr === "tomorrow" ? 1 : -1;
+      const date = Temporal.Now.plainDateISO(zone).add({ days });
+      normalized = date.toZonedDateTime(zone).toInstant().toString({ fractionalSecondDigits: 3 });
+      appliedTransforms.push(lowerStr + "-to-iso");
     }
 
     // Handle timestamp strings
@@ -310,7 +237,7 @@ export class StringParseStrategy implements ParseStrategy {
     // Normalize timezone formats
     // Check if no timezone is specified (no Z, +offset, or -offset at the end)
     const hasTimezone =
-      normalized.endsWith("Z") || /[+-]\d{2}:?\d{2}$/.test(normalized);
+      normalized.endsWith("]") || /[Zz]$/.test(normalized) || /[+-]\d{2}:?\d{2}$/.test(normalized);
 
     // Add UTC timezone when no timezone is specified and either:
     // 1. No target timezone is specified in context, OR
@@ -327,8 +254,7 @@ export class StringParseStrategy implements ParseStrategy {
     // Handle time-only strings (HH:mm, HH:mm:ss)
     // We check this AFTER other normalizations but BEFORE the final return
     // Regex matches HH:MM or HH:MM:SS, optional milliseconds
-    const timeOnlyPattern = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?$/;
-    if (timeOnlyPattern.test(normalized)) {
+    if (PARSE_PATTERNS.TIME_ONLY.test(normalized)) {
       // Get current date in the target timezone or default
       const targetTimeZone = context.options.timeZone || "UTC";
       let currentDate;
@@ -340,24 +266,8 @@ export class StringParseStrategy implements ParseStrategy {
         currentDate = Temporal.Now.plainDateISO("UTC").toString();
       }
 
-      // Combine date and time
-      // We do NOT add 'T' here because normalized might already be just the time
-      // Actually, we construct a full ISO string: YYYY-MM-DDTHH:mm:ss
-      normalized = `${currentDate}T${normalized}`;
-
-      // If no timezone was requested, we might want to append the offset of the target timezone
-      // or just let the ZonedDateTime.from parsing handle it with the target timezone option
-      // However, to be safe and explicit:
-      // If we just made "2024-01-01T09:30", ZonedDateTime.from needs a timezone or offset.
-      // If context.options.timeZone is set, ZonedDateTime.from(str, { timeZone }) works IF str doesn't have offset mismatch.
-      // But the easiest way to ensure "Today at 09:30 in [TimeZone]" is to make it a PlainDateTime-like string
-      // and let the parse method handle the toZonedDateTime conversion.
-      // BUT strict ISO parsing often requires 'T'.
-
+      normalized = currentDate + "T" + normalized;
       appliedTransforms.push("time-only-to-iso");
-
-      // Note: The parse method handles "plain" ISO strings by associating them with the
-      // context.options.timeZone. So normalizing to "YYYY-MM-DDTHH:mm:ss" is sufficient.
     }
 
     metadata.finalLength = normalized.length;
@@ -398,9 +308,9 @@ export class StringParseStrategy implements ParseStrategy {
       // 1. Try Temporal.ZonedDateTime.from() first (most precise)
       try {
         // Check if input already has timezone information
-        const hasTimezoneInfo = /[+-]\d{2}:?\d{2}|\[.*\]|Z$/.test(
+        const hasTimezoneInfo = /[+-]\d{2}:?\d{2}|[Zz]$/.test(
           normalizedStr
-        );
+        ) || hasTrailingTimeZoneAnnotation(normalizedStr);
 
         if (hasTimezoneInfo) {
           // Input has timezone info, preserve it by parsing as-is
@@ -441,7 +351,7 @@ export class StringParseStrategy implements ParseStrategy {
           }
 
           // Check for invalid leap day that Date incorrectly accepts
-          if (this.isInvalidLeapDay(normalizedStr, date)) {
+          if (this.isInvalidLeapDay(normalizedStr)) {
             throw new Error("Invalid leap day");
           }
 
@@ -678,7 +588,7 @@ export class StringParseStrategy implements ParseStrategy {
   /**
    * Check if the input string represents an invalid leap day that Date incorrectly accepts
    */
-  private isInvalidLeapDay(inputStr: string, parsedDate: Date): boolean {
+  private isInvalidLeapDay(inputStr: string): boolean {
     // Extract year, month, day from the input string if it looks like a date
     const dateMatch = inputStr.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if (!dateMatch) {
@@ -689,16 +599,10 @@ export class StringParseStrategy implements ParseStrategy {
     const month = parseInt(dateMatch[2], 10);
     const day = parseInt(dateMatch[3], 10);
 
-    // Check if it's February 29th
-    if (month === 2 && day === 29) {
-      // Check if it's not a leap year
-      const isLeapYear =
-        (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-      if (!isLeapYear) {
-        return true; // Invalid leap day
-      }
-    }
+    return month === 2 && day === 29 && !this.isLeapYear(year);
+  }
 
-    return false;
+  private isLeapYear(year: number): boolean {
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   }
 }

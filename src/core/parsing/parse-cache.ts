@@ -15,6 +15,7 @@ import type {
 } from './parsing-types';
 
 import { ResizableLRUCache } from '../caching/lru-cache';
+import { PARSE_PATTERNS } from './parsing-types';
 import { CacheKeys } from '../caching/cache-keys';
 
 /**
@@ -412,6 +413,9 @@ export class ParseCache {
    * Create cache key for input and options
    */
   private createCacheKey(input: TemporalInput, options: StrictParsingOptions): string | undefined {
+    // These inputs depend on today's date in the requested zone, even within the TTL.
+    if (typeof input === 'string' &&
+        (PARSE_PATTERNS.HUMAN_READABLE.test(input) || PARSE_PATTERNS.TIME_ONLY.test(input))) return undefined;
     try {
       return CacheKeys.parseKey(input, options);
     } catch {

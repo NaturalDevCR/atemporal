@@ -9,6 +9,7 @@ import { Temporal as TemporalAPI } from './core/temporal-api';
 import { isForeignWrapper } from './core/wrapper-brand';
 import type { DateInput, TimeUnit, PlainDateTimeObject } from './types';
 import { InvalidTimeZoneError, InvalidDateError } from './errors';
+import { hasTrailingTimeZoneAnnotation } from './core/parsing/input-safety';
 import { ParseEngine } from './core/parsing/parse-engine';
 import { createRuntimeEngineConfig } from './core/parsing/engine-config';
 import { FormattingEngine } from './core/formatting/formatting-runtime';
@@ -134,7 +135,7 @@ export class TemporalUtils {
             } as any);
             
             // For validation failures on unsupported types and malformed inputs, throw immediately
-            if (!validation.isValid && validation.errors.some((error: string) => 
+            if (!validation.isValid && (typeof input === 'string' || validation.errors.some((error: string) =>
                 error.includes('Boolean input is not supported') ||
                 error.includes('Plain object input is not supported') ||
                 error.includes('Symbol input cannot be converted') ||
@@ -145,10 +146,9 @@ export class TemporalUtils {
                 error.includes('Invalid minute:') ||
                 error.includes('Invalid second:') ||
                 error.includes('February') && error.includes('does not exist') ||
-                error.includes('Malformed ISO datetime string format') ||
                 error.includes('Firebase Timestamp toDate() returns invalid Date') ||
                 error.includes('Firebase Timestamp toDate() method failed')
-            )) {
+            ))) {
                 throw new InvalidDateError(validation.errors.join('; '));
             }
             
@@ -211,7 +211,7 @@ export class TemporalUtils {
         // For string inputs with timezone offsets, preserve the offset if no explicit timezone was provided
         if (typeof originalInput === 'string' && 
             (originalTimeZone === undefined || originalTimeZone === null) && 
-            /[+-]\d{2}:?\d{2}$/.test(originalInput)) {
+            (/[+-]\d{2}:?\d{2}$/.test(originalInput) || hasTrailingTimeZoneAnnotation(originalInput))) {
             return parsed;
         }
         
